@@ -1514,7 +1514,8 @@ button.back {
   opacity: 1;
 }
 
-.softfile__status.is-error {
+.softfile__status.is-error,
+.softfile__status.is-demo {
   opacity: 1;
   text-decoration: underline;
 }
