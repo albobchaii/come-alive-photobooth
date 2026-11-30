@@ -170,11 +170,18 @@ export async function uploadPhoto(index, dataUrl) {
   register(e).catch(() => {})
   const job = toBlob(dataUrl).then(gradeForSoftfile)
   e.grading[name] = job
-  const blob = await job
+  let blob = null
+  try {
+    blob = await job
+  } catch (err) {
+    console.warn('[softfile] foto gagal dibaca:', err?.message || err)
+  }
   // Foto diganti saat grade berjalan → hasil lama dibuang.
   if (e.grading[name] !== job) return
+  // Selalu dihapus, juga saat gagal: completeSoftfile menunggu daftar ini kosong
+  // (foto yang gagal diantrekan ulang di sana dari sessionStorage).
   delete e.grading[name]
-  queue(e, name, blob)
+  if (blob) queue(e, name, blob)
 }
 
 // Halaman cetak: gambar struk (JPEG).
