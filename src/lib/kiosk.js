@@ -5,6 +5,13 @@
  */
 const KEY = 'photobooth.kiosk'
 
+// Pemberitahuan saat setup tablet disimpan / dihapus.
+const listeners = new Set()
+export function onKioskChange(fn) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
 export function getKiosk() {
   try {
     const k = JSON.parse(localStorage.getItem(KEY))
@@ -18,6 +25,7 @@ export function getKiosk() {
 export function setKiosk(kiosk) {
   try {
     localStorage.setItem(KEY, JSON.stringify(kiosk))
+    listeners.forEach((fn) => fn())
     return true
   } catch {
     return false
@@ -27,6 +35,7 @@ export function setKiosk(kiosk) {
 export function clearKiosk() {
   try {
     localStorage.removeItem(KEY)
+    listeners.forEach((fn) => fn())
   } catch {
     /* abaikan */
   }

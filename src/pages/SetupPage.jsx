@@ -16,12 +16,19 @@ import { renderReceipt } from '../lib/renderReceipt.js'
 import { testPhotos } from '../lib/testPhoto.js'
 import { TEMPLATES } from '../data/templates.js'
 import PrintArea from '../components/PrintArea.jsx'
+import { getAwakeStatus, watchAwake } from '../lib/keepAwake.js'
 import { PRINT_METHODS, buildRawbtUrl, getPrintMethod, rawbtTextUrl, sendToRawbt, setPrintMethod } from '../lib/rawbt.js'
 
 const ERRORS = {
   401: 'Token tidak dikenal. Cek lagi token untuk kiosk ini.',
   403: 'Kiosk ini sedang dinonaktifkan panitia.',
   429: 'Terlalu banyak percobaan. Tunggu 1 menit.',
+}
+
+const AWAKE_TEXT = {
+  on: 'Layar: tetap menyala ✓',
+  blocked: 'Layar bisa mati sendiri. Matikan penghemat baterai, lalu sentuh layar.',
+  unsupported: 'Browser ini tidak bisa menjaga layar tetap menyala. Pakai Chrome terbaru.',
 }
 
 export default function SetupPage() {
@@ -31,6 +38,10 @@ export default function SetupPage() {
   const [msg, setMsg] = useState(null) // { ok, text }
   const [testPrint, setTestPrint] = useState(null) // { image, feedMm }
   const [method, setMethod] = useState(getPrintMethod)
+  const [awake, setAwake] = useState(getAwakeStatus)
+
+  useEffect(() => watchAwake(setAwake), [])
+
   const [rawbtUrl, setRawbtUrl] = useState('') // struk uji siap dikirim ke RawBT
 
   // Token dari QR setup: isi otomatis lalu hapus dari alamat.
@@ -214,6 +225,10 @@ export default function SetupPage() {
                   ))}
                 </select>
               </label>
+            )}
+
+            {kiosk && AWAKE_TEXT[awake] && (
+              <p className={`setup__msg${awake === 'on' ? '' : ' is-error'}`}>{AWAKE_TEXT[awake]}</p>
             )}
 
             {msg && <p className={`setup__msg${msg.ok ? '' : ' is-error'}`}>{msg.text}</p>}
