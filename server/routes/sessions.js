@@ -13,7 +13,7 @@ import express from 'express'
 import { TEMPLATES } from '../../src/data/templates.js'
 import { getDb } from '../db/index.js'
 import { config } from '../config.js'
-import { SESSION_FILES, getStorage } from '../storage.js'
+import { KNOWN_FILES, SESSION_FILES, getStorage } from '../storage.js'
 
 export const ID_RE = /^[A-Za-z0-9]{8,16}$/
 const RECEIPT_RE = /^CA-[A-Z]\d{4,6}$/
@@ -53,7 +53,7 @@ export function sessionsRouter(kiosk) {
       if (s.device_code !== req.device.code) return bad(res, 'id_taken', 409)
       if (s.status === 'cancelled') return bad(res, 'session_cancelled', 409)
 
-      const uploads = await getStorage().uploadTargets(id, SESSION_FILES)
+      const uploads = await getStorage().uploadTargets(id, KNOWN_FILES)
       res.status(201).json({ id, status: s.status, uploads })
     } catch (err) {
       next(err)

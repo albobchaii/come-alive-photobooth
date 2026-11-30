@@ -4,14 +4,14 @@
  * Tidak aktif di Vercel / saat Supabase dipakai.
  */
 import express from 'express'
-import { MAX_FILE_BYTES, SESSION_FILES, localFilePath, verifyLocalSignature, writeLocalFile } from '../storage.js'
+import { MAX_FILE_BYTES, KNOWN_FILES, localFilePath, verifyLocalSignature, writeLocalFile } from '../storage.js'
 import { ID_RE } from './sessions.js'
 
 export function devStorageRouter() {
   const r = express.Router()
   const valid = (op, req) =>
     ID_RE.test(req.params.id) &&
-    SESSION_FILES.includes(req.params.name) &&
+    KNOWN_FILES.includes(req.params.name) &&
     verifyLocalSignature(op, req.params.id, req.params.name, req.query.exp, req.query.sig)
 
   r.put(

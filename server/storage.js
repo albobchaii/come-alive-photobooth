@@ -13,7 +13,11 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { config } from './config.js'
 
-export const SESSION_FILES = ['foto-1.jpg', 'foto-2.jpg', 'foto-3.jpg', 'struk.jpg']
+// Wajib ada sebelum sesi ditandai siap.
+export const SESSION_FILES = ['foto-1.jpg', 'foto-2.jpg', 'struk.jpg']
+// Semua nama yang dikenal. foto-3 berasal dari versi 3 foto: sesi lama masih
+// harus bisa diunduh & dihapus, dan tablet yang belum di-reload masih mengirimnya.
+export const KNOWN_FILES = ['foto-1.jpg', 'foto-2.jpg', 'foto-3.jpg', 'struk.jpg']
 export const MAX_FILE_BYTES = 3 * 1024 * 1024
 const UPLOAD_TTL_S = 2 * 60 * 60 // Supabase: signed upload URL berlaku 2 jam
 const DOWNLOAD_TTL_S = 60 * 60
@@ -71,7 +75,7 @@ function supabaseDriver() {
 
     async removeSession(id) {
       const b = await bucket()
-      const { error } = await b.remove(SESSION_FILES.map((n) => pathOf(id, n)))
+      const { error } = await b.remove(KNOWN_FILES.map((n) => pathOf(id, n)))
       if (error) throw new Error(`remove: ${error.message}`)
     },
   }
@@ -121,7 +125,8 @@ function localDriver() {
     },
     async downloadUrls(id, names) {
       const out = {}
-      for (const n of names) out[n] = url('file', id, n, DOWNLOAD_TTL_S)
+      const have = new Set(await this.listNames(id))
+      for (const n of names) if (have.has(n)) out[n] = url('file', id, n, DOWNLOAD_TTL_S)
       return out
     },
     async removeSession(id) {

@@ -117,8 +117,27 @@ function atkinson(g, w, h) {
  */
 export async function renderReceipt({ template: t, photos, meta, print = null }) {
   await loadFonts()
-  const images = await Promise.all(photos.map(loadImage))
+  const images = await Promise.all(photos.slice(0, PRINT.photosPerStrip).map(loadImage))
+  const args = { t, images, meta, print }
 
+  // Semua template setinggi PRINT.heightDots: ukur dulu tinggi aslinya, lalu
+  // sisa ruang dibagi ke titik-titik stretch() di template itu.
+  const natural = paint({ ...args, unit: 0, measure: true })
+  const spare = PRINT.heightDots - natural.height
+  if (spare < 0) console.warn(`[template ${t.name}] isi lebih tinggi ${-spare} titik dari batas`)
+  const { tall, height } = paint({ ...args, unit: Math.max(0, spare) / Math.max(1, natural.weight) })
+
+  const out = document.createElement('canvas')
+  out.width = W
+  out.height = Math.max(PRINT.heightDots, height)
+  const octx = out.getContext('2d')
+  octx.fillStyle = '#fff'
+  octx.fillRect(0, 0, out.width, out.height)
+  octx.drawImage(tall, 0, 0)
+  return out
+}
+
+function paint({ t, images, meta, print, unit, measure = false }) {
   // Kanvas tinggi sementara, nanti dipotong sesuai isi.
   const tall = document.createElement('canvas')
   tall.width = W
@@ -132,6 +151,13 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
   ctx.lineJoin = 'round'
 
   let y = 14
+
+  // Titik longgar: tempat sisa ruang dibagikan (lihat renderReceipt).
+  let weight = 0
+  const stretch = (w = 1) => {
+    weight += w
+    y += unit * w
+  }
 
   const setFont = (size, weight = 400, family = MONO) => {
     ctx.font = `${weight} ${size}px ${family}`
@@ -207,7 +233,10 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
   }
 
   // Foto dengan bingkai; versi printer diolah sesuai pengaturan admin.
-  const photoAt = (img, x, top, w, h) => {
+  // Posisi dibulatkan: di antara dua titik, pola titik-titik jadi kabur.
+  const photoAt = (img, x, rawTop, w, h) => {
+    if (measure) return
+    const top = Math.round(rawTop)
     if (print) {
       ctx.drawImage(processPhoto(img, w, h, print), x, top)
     } else {
@@ -280,7 +309,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     ctx.closePath()
   }
 
-  const photoW = W - PAD * 2 - 4
+  const photoW = PRINT.photoDots
   const photoH = Math.round(photoW / PRINT.photoAspect)
 
   if (t.layout === 'ticket') {
@@ -341,6 +370,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     rule()
 
     images.forEach((img, i) => {
+      stretch()
       y += 4
       photoAt(img, PAD + 2, y, photoW, photoH)
       y += photoH + 2
@@ -349,6 +379,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     })
 
     // Garis sobek tiket
+    stretch()
     y += 16
     ctx.save()
     ctx.lineWidth = 2
@@ -401,8 +432,9 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     }
     bar(1.5, 10)
 
-    // Tiga foto bertumpuk, masing-masing dengan keterangan
+    // Foto bertumpuk, masing-masing dengan keterangan
     images.forEach((img, i) => {
+      stretch()
       if (i) y += 12
       photoAt(img, PAD + 2, y, photoW, photoH)
       y += photoH + 2
@@ -414,7 +446,9 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       y += 17
       ctx.fillText(text, W / 2, y)
     })
+    stretch()
     bar(1.5, 10)
+    stretch()
 
     // Kotak kecil di pinggir (seperti "telinga" koran)
     const boxW = Math.floor((W - PAD * 2 - 10) / 2)
@@ -430,6 +464,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       ctx.fillText(value, x + boxW / 2, y + 45)
     })
     y += boxH + 12
+    stretch()
 
     ctx.font = `italic 400 18px ${SERIF}`
     ctx.textAlign = 'center'
@@ -445,20 +480,21 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     center(EVENT.subtitle, { size: 14, gap: 0.2 })
     y += 6
 
-    const fx = PAD + 8
+    const fx = 2
     const fw = W - fx * 2
-    const pw = fw - 24
-    const ph = Math.round(pw / PRINT.photoAspect)
+    const pw = photoW
+    const ph = photoH
     images.forEach((img, i) => {
-      y += 18
+      stretch()
+      y = Math.round(y + 18)
       const top = y
-      const fh = 12 + ph + 48
+      const fh = 12 + ph + 58
       ctx.lineWidth = 2
       ctx.strokeRect(fx, top, fw, fh)
-      photoAt(img, fx + 12, top + 12, pw, ph)
+      photoAt(img, (W - pw) / 2, top + 12, pw, ph)
       // selotip di atas bingkai
       ctx.save()
-      ctx.translate(W / 2 + (i - 1) * 40, top)
+      ctx.translate(W / 2 + (i % 2 ? 40 : -40), top)
       ctx.rotate(((i % 2 ? 5 : -5) * Math.PI) / 180)
       ctx.fillStyle = '#fff'
       ctx.fillRect(-36, -10, 72, 20)
@@ -482,6 +518,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
 
     y += 18
     for (const label of ['To:', 'From:']) {
+      stretch()
       setFont(28, 400, HAND)
       ctx.textAlign = 'left'
       y += 28
@@ -497,6 +534,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       ctx.restore()
       y += 10
     }
+    stretch()
     y += 12
     t.footer.forEach((f, i) => center(f, { size: i ? 14 : 16, weight: 700, spacing: i ? 0 : 3, gap: 0.3 }))
     y += 4
@@ -561,6 +599,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
 
     // to-do: kotak centang + foto
     images.forEach((img, i) => {
+      stretch()
       y += 8
       const by = y
       ctx.lineWidth = 2
@@ -574,11 +613,12 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       setFont(28, 400, HAND)
       ctx.textAlign = 'left'
       ctx.fillText(t.todos[i] || '', PAD + 32, by + 20)
-      y = by + 28
+      y = by + 38
       photoAt(img, PAD + 2, y, photoW, photoH)
       y += photoH + 2
     })
 
+    stretch()
     y += 10
     ctx.font = `italic 400 17px ${SERIF}`
     ctx.textAlign = 'center'
@@ -647,6 +687,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     center(EVENT.subtitle, { size: 14, gap: 0.2 })
     rule()
     images.forEach((img, i) => {
+      stretch()
       if (i) y += 12
       y += 2
       photoAt(img, PAD + 2, y, photoW, photoH)
@@ -655,6 +696,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     rule()
 
     // pesan (kiri) dan alamat (kanan)
+    stretch()
     const top = y + 4
     const mid = Math.round(W * 0.56)
     ctx.fillRect(mid, top, 2, 112)
@@ -680,6 +722,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       ctx.fillRect(mid + 12, ly + 6, W - PAD - mid - 16, 1.5)
     })
     y = top + 124
+    stretch()
     t.footer.forEach((f) => center(f, { size: 15, weight: 700, gap: 0.2 }))
     y += 2
     small(meta.no, `${meta.date} ${meta.time}`, 12)
@@ -702,23 +745,37 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     y += 12
     center(`- ${t.edition} -`, { size: 14, weight: 700, spacing: 2, gap: 0.4 })
 
+    // gambar piksel: X = kotak hitam
+    const sprite = (rows, x, top, px) =>
+      rows.forEach((row, ry) => {
+        for (let rx = 0; rx < row.length; rx++) if (row[rx] === 'X') ctx.fillRect(x + rx * px, top + ry * px, px, px)
+      })
+
     // nyawa: hati piksel
     const HEART = [' XX XX ', 'XXXXXXX', 'XXXXXXX', ' XXXXX ', '  XXX  ', '   X   ']
-    const PX = 3
+    const PX = 4
     const hw = 7 * PX
     const totalW = hw * 3 + 14 * 2
     let hx = (W - totalW) / 2
     y += 4
     for (let k = 0; k < 3; k++) {
-      HEART.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx++) if (row[rx] === 'X') ctx.fillRect(hx + rx * PX, y + ry * PX, PX, PX)
-      })
+      sprite(HEART, hx, Math.round(y), PX)
       hx += hw + 14
     }
     y += 6 * PX + 4
     center('PLAYER 1 READY', { size: 13, weight: 700, spacing: 2, gap: 0.2 })
 
+    // deretan pohon Natal piksel di atas tanah
+    const PINE = ['     X     ', '    XXX    ', '     X     ', '    X X    ', '   X   X   ', '    X X    ', '   X X X   ', '  X     X  ', '   X   X   ', '  X  X  X  ', ' X       X ', 'XXXXXXXXXXX', '    XXX    ', '    XXX    ']
+    stretch(0.5)
+    y = Math.round(y + 10)
+    for (let k = 0; k < 5; k++) sprite(PINE, Math.round(PAD + 8 + k * 78), y, 4)
+    y += PINE.length * 4
+    ctx.fillRect(PAD, y, W - PAD * 2, 4)
+    y += 4
+
     images.forEach((img, i) => {
+      stretch()
       y += 14
       setFont(15, 700)
       ctx.textAlign = 'left'
@@ -742,8 +799,10 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       y += 13
       ctx.fillText(`+${(i + 1) * 1000} PTS`, W - PAD - 2, y)
     })
+    stretch()
     y += 10
     fitCenter('STAGE CLEAR!', { size: 40, gap: 0.3 })
+    stretch()
     center('CONTINUE?  > YES   NO', { size: 15, weight: 700, gap: 0.3 })
     t.footer.forEach((f) => center(f, { size: 12, weight: 700, spacing: 1, gap: 0.3 }))
     small(meta.no, `${meta.date} ${meta.time}`, 12)
@@ -834,6 +893,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`
     images.forEach((img, i) => {
       const [name, dur] = t.tracks[i]
+      stretch()
       y += 8
       y += 18
       setFont(17, 700)
@@ -852,7 +912,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       // progress bar
       const [m, s] = dur.split(':').map(Number)
       const total = m * 60 + s
-      const f = [0.3, 0.55, 0.8][i] ?? 0.5
+      const f = [0.35, 0.75][i] ?? 0.5
       setFont(12)
       y += 14
       ctx.textAlign = 'left'
@@ -871,6 +931,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     })
 
     // tombol pemutar
+    stretch()
     y += 14
     const cy = y + 28
     ctx.beginPath()
@@ -894,6 +955,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     ctx.fillRect(cx - 10, cy - 12, 7, 24)
     ctx.fillRect(cx + 3, cy - 12, 7, 24)
     y = cy + 36
+    stretch()
     fitCenter(t.footer[0], { size: 24, gap: 0.35 })
     center(t.footer[1], { size: 12, weight: 700, spacing: 1, gap: 0.3 })
   } else if (t.layout === 'chat') {
@@ -956,6 +1018,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     let last = null
     t.thread.forEach((msg, k) => {
       const me = !!msg.me
+      stretch(0.5)
       const who = me ? 'me' : msg.from
       if (!me && who !== last) {
         ctx.font = `700 12px ${SANS}`
@@ -972,10 +1035,11 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
       let bw
       let bh
       let lines = []
-      const pw = W - PAD * 2 - 52
-      const ph = Math.round(pw / PRINT.photoAspect)
-      if (msg.photo != null) {
-        bw = pw + 12
+      const pw = photoW
+      const ph = photoH
+      const isPhoto = msg.photo != null
+      if (isPhoto) {
+        bw = pw + 10
         bh = ph + 30
       } else {
         ctx.font = `400 16px ${SANS}`
@@ -984,19 +1048,21 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
         bw = Math.max(tw, timeW) + 26
         bh = lines.length * 20 + 30
       }
-      const bx = me ? W - PAD - bw - 4 : PAD + 2
+      // Foto selebar kertas: balonnya hampir menyentuh kedua pinggir.
+      const bx = isPhoto ? (me ? 1 : 4) : me ? W - PAD - bw - 4 : PAD + 2
+      const radius = isPhoto ? 9 : 14 // sudut foto tidak boleh menembus sudut balon
       if (me) {
-        rr(bx + 4, y + 4, bw, bh, 14)
+        rr(bx + 4, y + 4, bw, bh, radius)
         ctx.fill()
       }
-      rr(bx, y, bw, bh, 14)
+      rr(bx, y, bw, bh, radius)
       ctx.fillStyle = '#fff'
       ctx.fill()
       ctx.fillStyle = '#000'
       ctx.lineWidth = 2
       ctx.stroke()
-      if (msg.photo != null) {
-        photoAt(images[msg.photo], bx + 6, y + 6, pw, ph)
+      if (isPhoto) {
+        photoAt(images[msg.photo], bx + 5, y + 6, pw, ph)
       } else {
         ctx.font = `400 16px ${SANS}`
         ctx.textAlign = 'left'
@@ -1011,6 +1077,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     })
 
     // sedang mengetik…
+    stretch()
     y += 4
     rr(PAD + 2, y, 72, 32, 16)
     ctx.lineWidth = 2
@@ -1026,6 +1093,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     y += 46
 
     // kolom ketik
+    stretch()
     ctx.lineWidth = 2
     rr(PAD + 2, y, W - PAD * 2 - 54, 40, 20)
     ctx.stroke()
@@ -1101,6 +1169,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
 
     images.forEach((img, i) => {
       const [label, desc, kind, temp] = t.slots[i]
+      stretch()
       y += 6
       const ry = y + 18
       wx(kind, PAD + 16, ry, 15)
@@ -1118,6 +1187,7 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     })
 
     // ramalan 5 hari
+    stretch()
     bar(2, 6)
     center('5-DAY OUTLOOK', { size: 14, weight: 700, spacing: 3, gap: 0.4 })
     const [dd, mo, yy] = meta.date.split('/').map(Number)
@@ -1198,29 +1268,23 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     rule()
 
     /* ---------- Foto ---------- */
-    const photoW = W - PAD * 2 - 4
-    const photoH = Math.round(photoW / PRINT.photoAspect)
     images.forEach((img, i) => {
+      stretch()
       y += 4
-      if (print) {
-        ctx.drawImage(processPhoto(img, photoW, photoH, print), PAD + 2, y)
-      } else {
-        ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(img, PAD + 2, y, photoW, photoH)
-      }
-      ctx.lineWidth = 2
-      ctx.strokeRect(PAD + 1, y - 1, photoW + 2, photoH + 2)
+      photoAt(img, PAD + 2, y, photoW, photoH)
       y += photoH + 2
       leader(`${t.item} #${i + 1}`, '1x')
       y += 6
     })
 
     /* ---------- Total ---------- */
+    stretch()
     rule()
     t.totals.forEach(([l, r]) => line(l, r))
     rule(true)
 
     /* ---------- Barcode / QR ---------- */
+    stretch()
     y += 8
     if (t.code === 'qr') {
       const { n, cells, finders } = qrCells(t.id)
@@ -1244,15 +1308,11 @@ export async function renderReceipt({ template: t, photos, meta, print = null })
     }
 
     /* ---------- Penutup ---------- */
+    stretch()
     y += 4
     t.footer.forEach((f) => center(f, { size: FS, weight: 700, gap: 0.2 }))
   }
 
   y += 28
-
-  const out = document.createElement('canvas')
-  out.width = W
-  out.height = Math.ceil(y)
-  out.getContext('2d').drawImage(tall, 0, 0)
-  return out
+  return { tall, height: Math.floor(y), weight }
 }

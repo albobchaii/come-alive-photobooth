@@ -119,7 +119,7 @@ export default function BoothPage() {
             {flashKey > 0 && <div className="cam__flash" key={flashKey} />}
           </div>
 
-          {/* Thumbnail 3 foto di bawah kamera */}
+          {/* Thumbnail foto di bawah kamera */}
           <div className="thumbs" aria-label="Photos taken">
             {shots.map((p, i) => (
               <div

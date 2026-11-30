@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { TEMPLATES } from '../data/templates.js'
+import { PRINT, TEMPLATES } from '../data/templates.js'
 import { renderReceipt } from '../lib/renderReceipt.js'
 import { testPhotos } from '../lib/testPhoto.js'
 import PrintArea from '../components/PrintArea.jsx'
@@ -549,17 +549,17 @@ function PrintPreview({ settings }) {
 
   useEffect(() => {
     api('/sample-photos')
-      .then((d) => setLastPhotos(d.photos.length === 3 ? d.photos : []))
+      .then((d) => setLastPhotos(d.photos.length === PRINT.photosPerStrip ? d.photos : []))
       .catch(() => setLastPhotos([]))
   }, [])
 
   // Foto dari perangkat admin: dibaca lokal saja, tidak diunggah.
   useEffect(() => () => filePhotos.forEach((u) => URL.revokeObjectURL(u)), [filePhotos])
   const pickFiles = (e) => {
-    const files = [...e.target.files].slice(0, 3)
+    const files = [...e.target.files].slice(0, PRINT.photosPerStrip)
     if (!files.length) return
     const urls = files.map((f) => URL.createObjectURL(f))
-    while (urls.length < 3) urls.push(urls[urls.length - 1])
+    while (urls.length < PRINT.photosPerStrip) urls.push(urls[urls.length - 1])
     setFilePhotos(urls)
     setSource('file')
   }

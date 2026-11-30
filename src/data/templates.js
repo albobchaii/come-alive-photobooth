@@ -8,8 +8,10 @@ export const PRINT = {
   printableMm: 48,
   dpi: 203,
   widthDots: 384,
-  photosPerStrip: 3,
+  photosPerStrip: 2,
   photoAspect: 4 / 3, // landscape, muat 2–4 orang per foto
+  photoDots: 368, // lebar foto di SEMUA template (tinggi = 276 titik)
+  heightDots: 1240, // tinggi SEMUA template; sisa ruang dibagi rata antarbagian
 }
 
 /*
@@ -36,7 +38,7 @@ export const TEMPLATES = [
     header: 'plain',
     item: 'PHOTO',
     totals: [
-      ['TOTAL MOMENTS', '3 PHOTOS'],
+      ['TOTAL MOMENTS', '2 PHOTOS'],
       ['PAID', 'SMILES'],
       ['CHANGE', 'JOY'],
     ],
@@ -49,7 +51,7 @@ export const TEMPLATES = [
     name: 'B',
     layout: 'polaroid',
     title: 'Merry Christmas',
-    captions: ['joy!', 'peace!', 'love!'],
+    captions: ['joy!', 'love!'],
     footer: ['PEACE ON EARTH', 'Luke 2:14'],
   },
   {
@@ -68,7 +70,7 @@ export const TEMPLATES = [
     layout: 'calendar',
     date: '05/12/2026', // tanggal yang tampil di kalender (tetap, bukan tanggal foto)
     tagline: 'COME ALIVE · CHRISTMAS 2026',
-    todos: ['Smile together', 'Laugh out loud', 'Celebrate Jesus'],
+    todos: ['Smile together', 'Celebrate Jesus'],
     footer: ['"This is the day the Lord has made"', 'PSALM 118:24'],
   },
   {
@@ -99,7 +101,7 @@ export const TEMPLATES = [
     masthead: 'The Bethel Times',
     headline: ['JOY TO THE', 'WORLD!'],
     deck: 'Bethel Teens & Youth come alive this Christmas',
-    captions: ['Smiles spotted all over Bandung.', 'Joy: off the charts', 'Friends shine bright'],
+    captions: ['Smiles spotted all over Bandung.', 'Friends shine bright'],
     ears: [
       ['WEATHER', '100% JOY'],
       ['PRICE', 'FREE'],
@@ -115,7 +117,6 @@ export const TEMPLATES = [
     title: 'CHRISTMAS PLAYLIST',
     tracks: [
       ['Joy to the World', '3:16'],
-      ['O Holy Night', '2:10'],
       ['Silent Night', '2:14'],
     ],
     footer: ['NOW PLAYING: YOU', 'SIDE B: SEE YOU NEXT CHRISTMAS'],
@@ -127,7 +128,7 @@ export const TEMPLATES = [
     layout: 'arcade',
     title: 'COME ALIVE',
     edition: 'CHRISTMAS EDITION',
-    levels: ['SMILE', 'LAUGH', 'JOY'],
+    levels: ['SMILE', 'JOY'],
     footer: ['INSERT JOY TO PLAY AGAIN'],
   },
   {
@@ -144,7 +145,6 @@ export const TEMPLATES = [
       { from: 'Kevin', text: 'OMG so cute!!' },
       { from: 'Kevin', photo: 1 },
       { me: true, text: 'Merry Christmas everyone!' },
-      { me: true, photo: 2 },
     ],
     typing: 'Grace',
     footer: ['Merry Christmas!'],
@@ -158,7 +158,6 @@ export const TEMPLATES = [
     place: 'BANDUNG',
     slots: [
       ['MORNING', 'Sunny smiles', 'sun', '28°'],
-      ['AFTERNOON', 'Snowfall of laughter', 'snow', '24°'],
       ['EVENING', 'Starry joy', 'star', '19°'],
     ],
     extras: [

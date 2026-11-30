@@ -1,3 +1,5 @@
+import { PRINT } from '../data/templates.js'
+
 /*
  * Foto uji buatan (tanpa foto orang sungguhan) untuk pratinjau di admin dan
  * "Cetak uji" di tablet. Berisi gradasi gelap→terang, lingkaran "wajah",
@@ -67,4 +69,4 @@ export function makeTestPhoto(variant = 0, w = 960, h = 720) {
   return c.toDataURL('image/jpeg', 0.92)
 }
 
-export const testPhotos = () => [0, 1, 2].map((v) => makeTestPhoto(v))
+export const testPhotos = () => Array.from({ length: PRINT.photosPerStrip }, (_, v) => makeTestPhoto(v))

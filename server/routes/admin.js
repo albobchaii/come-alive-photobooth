@@ -154,7 +154,7 @@ export function adminRouter() {
     }
   })
 
-  // 3 foto dari sesi terakhir yang selesai, untuk pratinjau dengan foto asli.
+  // Foto dari sesi terakhir yang selesai, untuk pratinjau dengan foto asli.
   r.get('/admin/sample-photos', async (_req, res, next) => {
     try {
       const db = await getDb()

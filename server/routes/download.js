@@ -7,7 +7,7 @@
  */
 import express from 'express'
 import { getDb } from '../db/index.js'
-import { SESSION_FILES, getStorage } from '../storage.js'
+import { KNOWN_FILES, getStorage } from '../storage.js'
 import { ID_RE } from './sessions.js'
 
 const esc = (s) =>
@@ -77,8 +77,8 @@ function readyPage(s, urls) {
     const name = `ComeAlive-${s.receipt_no}-${n.replace('foto-', 'photo-').replace('struk', 'receipt')}`
     return { url: urls[n], dl: downloadUrl(urls[n], name), name }
   }
-  const files = SESSION_FILES.filter((n) => urls[n]).map(file)
-  const photos = SESSION_FILES.filter((n) => n.startsWith('foto-') && urls[n]).map(file)
+  const files = KNOWN_FILES.filter((n) => urls[n]).map(file)
+  const photos = KNOWN_FILES.filter((n) => n.startsWith('foto-') && urls[n]).map(file)
   const receipt = urls['struk.jpg'] ? file('struk.jpg') : null
   const dlLink = (f, label) => `<a class="dl" href="${esc(f.dl)}" download="${esc(f.name)}">⬇ ${label}</a>`
 
@@ -139,7 +139,7 @@ export function downloadRouter() {
           .send(messagePage('This link has expired', 'These photos are no longer available.'))
       if (s.status !== 'ready') return res.set('Cache-Control', 'no-store').send(waitingPage(id))
 
-      const urls = await getStorage().downloadUrls(id, SESSION_FILES)
+      const urls = await getStorage().downloadUrls(id, KNOWN_FILES)
       // Semua file sudah terhapus (mis. dihapus manual dari dashboard Supabase).
       if (!Object.keys(urls).length)
         return res

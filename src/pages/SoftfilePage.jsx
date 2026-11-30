@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { completeSoftfile, softfileEnabled, softfileUrl, watchSoftfile } from '../lib/softfile.js'
+import { SOFTFILE_FILES, completeSoftfile, softfileEnabled, softfileUrl, watchSoftfile } from '../lib/softfile.js'
 import {
   clearSession,
   getReceiptImage,
@@ -33,7 +33,7 @@ export default function SoftfilePage() {
 
   const [qr, setQr] = useState(null) // data URL gambar QR
   const [error, setError] = useState('')
-  const [upload, setUpload] = useState({ status: 'idle', uploaded: 0, total: 4 })
+  const [upload, setUpload] = useState({ status: 'idle', uploaded: 0, total: SOFTFILE_FILES.length })
 
   // QR langsung tampil; upload diselesaikan di latar belakang.
   useEffect(() => {

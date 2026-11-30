@@ -3,9 +3,9 @@
  *
  * Alur (supaya tidak ada delay saat QR di-scan):
  *  1. Foto #1 diambil  → sesi didaftarkan + foto-1.jpg langsung diunggah
- *  2. Foto #2, #3      → diunggah selama hitung mundur foto berikutnya
+ *  2. Foto #2          → diunggah begitu selesai diambil
  *  3. Halaman cetak    → struk.jpg diunggah begitu struk selesai digambar
- *  4. Halaman QR       → "complete": server cek 4 file lalu tandai siap
+ *  4. Halaman QR       → "complete": server cek 3 file lalu tandai siap
  *
  * Foto softfile diberi film grade Come Alive dulu (filmGrade.js); struk tidak.
  *
@@ -17,7 +17,7 @@ import { getKiosk, kioskFetch } from './kiosk.js'
 import { getReceiptMeta, getSessionId, getTemplateId } from './session.js'
 import { gradeForSoftfile } from './filmGrade.js'
 
-export const SOFTFILE_FILES = ['foto-1.jpg', 'foto-2.jpg', 'foto-3.jpg', 'struk.jpg']
+export const SOFTFILE_FILES = ['foto-1.jpg', 'foto-2.jpg', 'struk.jpg']
 
 // Link di QR. Bisa diarahkan ke domain lain lewat VITE_PUBLIC_BASE_URL.
 export function softfileUrl(id) {
