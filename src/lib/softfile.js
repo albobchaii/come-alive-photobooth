@@ -7,7 +7,8 @@
  *  3. Halaman cetak    → struk.jpg diunggah begitu struk selesai digambar
  *  4. Halaman QR       → "complete": server cek 3 file lalu tandai siap
  *
- * Foto softfile diberi film grade Come Alive dulu (filmGrade.js); struk tidak.
+ * Foto asli langsung diunggah; versi film grade (filmGrade.js) menimpanya bila
+ * selesai. Tablet yang memorinya kecil tidak memakai grade sama sekali.
  *
  * Upload berjalan di latar belakang dan terus dicoba ulang (internet putus,
  * link kedaluwarsa, dsb.), juga setelah pengunjung menekan Selesai.
@@ -34,6 +35,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const backoff = (n) => Math.min(15_000, 1000 * 2 ** Math.min(n, 4))
 
 class Stop extends Error {}
+
+// Batas tunggu film grade di halaman QR sebelum sesi ditandai siap.
+const GRADE_WAIT_MS = 12_000
 
 function engineFor(id) {
   let e = engines.get(id)
@@ -160,28 +164,35 @@ const toBlob = (dataUrl) => fetch(dataUrl).then((r) => r.blob())
 /* API untuk halaman                                                   */
 /* ------------------------------------------------------------------ */
 
-// Halaman kamera: tiap foto diberi film grade lalu diunggah.
+// Halaman kamera: foto asli LANGSUNG diunggah (softfile tidak pernah menunggu
+// efek), lalu film grade berjalan di latar belakang dan menimpa file yang sama.
 export async function uploadPhoto(index, dataUrl) {
   const e = current()
   if (!e || !dataUrl) return
   const name = SOFTFILE_FILES[index]
-  // Daftarkan sesi sekarang juga (jangan tunggu grade): kalau QR di-scan cepat,
-  // pengunjung dapat halaman "almost ready", bukan "not found".
+  // Daftarkan sesi sekarang juga: kalau QR di-scan cepat, pengunjung dapat
+  // halaman "almost ready", bukan "not found".
   register(e).catch(() => {})
-  const job = toBlob(dataUrl).then(gradeForSoftfile)
-  e.grading[name] = job
-  let blob = null
+  let original
   try {
-    blob = await job
+    original = await toBlob(dataUrl)
   } catch (err) {
     console.warn('[softfile] foto gagal dibaca:', err?.message || err)
+    return
+  }
+  const job = gradeForSoftfile(original)
+  e.grading[name] = job // juga menandai foto terbaru (foto ulang menggantinya)
+  queue(e, name, original)
+  let graded = null
+  try {
+    graded = await job
+  } catch {
+    /* grade gagal → foto asli tetap dipakai */
   }
   // Foto diganti saat grade berjalan → hasil lama dibuang.
   if (e.grading[name] !== job) return
-  // Selalu dihapus, juga saat gagal: completeSoftfile menunggu daftar ini kosong
-  // (foto yang gagal diantrekan ulang di sana dari sessionStorage).
   delete e.grading[name]
-  if (blob) queue(e, name, blob)
+  if (graded && graded !== original && !e.cancelled) queue(e, name, graded)
 }
 
 // Halaman cetak: gambar struk (JPEG).
@@ -201,12 +212,15 @@ export function completeSoftfile({ shots = [], receiptDataUrl = null } = {}) {
   if (e.completing) return e.completing
 
   e.completing = (async () => {
-    // Tunggu film grade yang masih berjalan, supaya yang terkirim versi ber-grade.
-    while (Object.keys(e.grading).length) await Promise.allSettled(Object.values(e.grading))
-    // Isi file yang belum pernah diantrekan (mis. setelah refresh).
+    // Beri film grade sedikit waktu supaya yang terkirim versi ber-grade, tapi
+    // jangan pernah menahan softfile: lewat batas → foto asli yang dipakai dulu
+    // (versi ber-grade tetap menimpa begitu selesai).
+    const grading = Object.values(e.grading)
+    if (grading.length) await Promise.race([Promise.allSettled(grading), sleep(GRADE_WAIT_MS)])
+    // Isi file yang belum pernah diantrekan (mis. setelah refresh): foto asli.
     for (const [i, shot] of shots.entries()) {
       const name = SOFTFILE_FILES[i]
-      if (shot && !e.blobs[name]) queue(e, name, await gradeForSoftfile(await toBlob(shot)))
+      if (shot && !e.blobs[name]) queue(e, name, await toBlob(shot))
     }
     if (receiptDataUrl && !e.blobs['struk.jpg']) queue(e, 'struk.jpg', await toBlob(receiptDataUrl))
 

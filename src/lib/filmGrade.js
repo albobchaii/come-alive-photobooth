@@ -18,7 +18,12 @@ let seq = 0
 const pending = new Map()
 let chain = Promise.resolve()
 
-const supported = () =>
+// Grade di 2752 px memakan ±350 MB. Di tablet bermemori kecil itu bisa membuat
+// tab Chrome mati, jadi grade dilewati (navigator.deviceMemory dalam GB).
+const MIN_DEVICE_MEMORY_GB = 4
+
+export const gradeSupported = () =>
+  (navigator.deviceMemory ?? MIN_DEVICE_MEMORY_GB) >= MIN_DEVICE_MEMORY_GB &&
   typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined'
 
 function getWorker() {
@@ -62,7 +67,7 @@ function runOne(blob) {
 
 /** Foto (Blob JPEG) → foto ber-grade. Gagal apa pun → foto asli. */
 export function gradeForSoftfile(blob) {
-  if (!supported()) return Promise.resolve(blob)
+  if (!gradeSupported()) return Promise.resolve(blob)
   const job = chain.then(() => runOne(blob)).catch((err) => {
     console.warn('[film grade] pakai foto asli:', err?.message || err)
     return blob
