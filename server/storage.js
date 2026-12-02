@@ -1,15 +1,17 @@
 /*
  * Penyimpanan softfile. Satu antarmuka, dua driver:
  *
- *  - supabase : Supabase Storage (production). Bucket private; kiosk upload
- *               lewat signed upload URL, HP unduh lewat signed URL.
+ *  - supabase : Supabase Storage (production), bucket private.
  *  - local    : folder .data/uploads (development tanpa akun Supabase).
- *               Meniru alur yang sama: URL upload/unduh bertanda tangan HMAC.
+ *
+ * Tablet & HP TIDAK pernah menghubungi supabase.co langsung: upload dan unduh
+ * lewat server kita sendiri (/api/files/…, URL bertanda tangan HMAC). Beberapa
+ * jaringan/ISP memblokir supabase.co, dan saat itu upload diam-diam gagal.
  *
  * Struktur file: sessions/<id>/<nama>  (nama: foto-1.jpg … struk.jpg)
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { config } from './config.js'
 
@@ -19,10 +21,49 @@ export const SESSION_FILES = ['foto-1.jpg', 'foto-2.jpg', 'struk.jpg']
 // harus bisa diunduh & dihapus, dan tablet yang belum di-reload masih mengirimnya.
 export const KNOWN_FILES = ['foto-1.jpg', 'foto-2.jpg', 'foto-3.jpg', 'struk.jpg']
 export const MAX_FILE_BYTES = 3 * 1024 * 1024
-const UPLOAD_TTL_S = 2 * 60 * 60 // Supabase: signed upload URL berlaku 2 jam
+const UPLOAD_TTL_S = 2 * 60 * 60 // URL upload berlaku 2 jam
 const DOWNLOAD_TTL_S = 60 * 60
 
 const pathOf = (id, name) => `sessions/${id}/${name}`
+
+/* ------------------------------------------------------------------ */
+/* URL bertanda tangan untuk /api/files                                */
+/* ------------------------------------------------------------------ */
+// Harus sama di semua instance Vercel: diturunkan dari kunci Supabase.
+const secret =
+  process.env.FILE_URL_SECRET ||
+  (config.supabaseKey
+    ? createHmac('sha256', config.supabaseKey).update('softfile-file-urls').digest('hex')
+    : randomBytes(32).toString('hex'))
+
+function sign(op, id, name, exp) {
+  return createHmac('sha256', secret).update(`${op}:${id}:${name}:${exp}`).digest('base64url')
+}
+
+export function verifyFileSignature(op, id, name, exp, sig) {
+  if (!sig || Number(exp) < Date.now() / 1000) return false
+  const a = Buffer.from(sign(op, id, name, exp))
+  const b = Buffer.from(String(sig))
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function fileUrl(op, id, name, ttl) {
+  const exp = Math.floor(Date.now() / 1000) + ttl
+  return `/api/files/${op}/${id}/${name}?exp=${exp}&sig=${sign(op, id, name, exp)}`
+}
+
+function uploadTargets(id, names) {
+  const files = {}
+  for (const n of names) files[n] = { url: fileUrl('upload', id, n, UPLOAD_TTL_S), method: 'PUT', headers: {} }
+  return { files, expiresAt: Date.now() + UPLOAD_TTL_S * 1000 }
+}
+
+async function downloadUrls(driver, id, names) {
+  const have = new Set(await driver.listNames(id))
+  const out = {}
+  for (const n of names) if (have.has(n)) out[n] = fileUrl('file', id, n, DOWNLOAD_TTL_S)
+  return out
+}
 
 /* ------------------------------------------------------------------ */
 /* Supabase                                                            */
@@ -40,16 +81,20 @@ function supabaseDriver() {
     kind: 'supabase',
 
     async uploadTargets(id, names) {
+      return uploadTargets(id, names)
+    },
+
+    async write(id, name, buf) {
       const b = await bucket()
-      const out = {}
-      await Promise.all(
-        names.map(async (name) => {
-          const { data, error } = await b.createSignedUploadUrl(pathOf(id, name), { upsert: true })
-          if (error) throw new Error(`createSignedUploadUrl ${name}: ${error.message}`)
-          out[name] = { url: data.signedUrl, method: 'PUT', headers: { 'x-upsert': 'true' } }
-        }),
-      )
-      return { files: out, expiresAt: Date.now() + UPLOAD_TTL_S * 1000 }
+      const { error } = await b.upload(pathOf(id, name), buf, { upsert: true, contentType: 'image/jpeg' })
+      if (error) throw new Error(`upload ${name}: ${error.message}`)
+    },
+
+    async read(id, name) {
+      const b = await bucket()
+      const { data, error } = await b.download(pathOf(id, name))
+      if (error || !data) return null
+      return Buffer.from(await data.arrayBuffer())
     },
 
     async listNames(id) {
@@ -60,17 +105,7 @@ function supabaseDriver() {
     },
 
     async downloadUrls(id, names) {
-      const b = await bucket()
-      const { data, error } = await b.createSignedUrls(
-        names.map((n) => pathOf(id, n)),
-        DOWNLOAD_TTL_S,
-      )
-      if (error) throw new Error(`createSignedUrls: ${error.message}`)
-      const out = {}
-      data.forEach((d, i) => {
-        if (!d.error && d.signedUrl) out[names[i]] = d.signedUrl
-      })
-      return out
+      return downloadUrls(this, id, names)
     },
 
     async removeSession(id) {
@@ -84,19 +119,6 @@ function supabaseDriver() {
 /* ------------------------------------------------------------------ */
 /* Lokal (development)                                                 */
 /* ------------------------------------------------------------------ */
-const devSecret = process.env.DEV_STORAGE_SECRET || randomBytes(32).toString('hex')
-
-function sign(op, id, name, exp) {
-  return createHmac('sha256', devSecret).update(`${op}:${id}:${name}:${exp}`).digest('base64url')
-}
-
-export function verifyLocalSignature(op, id, name, exp, sig) {
-  if (!sig || Number(exp) < Date.now() / 1000) return false
-  const a = Buffer.from(sign(op, id, name, exp))
-  const b = Buffer.from(String(sig))
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 export const localFilePath = (id, name) => join(config.localUploadDir, 'sessions', id, name)
 
 export async function writeLocalFile(id, name, buf) {
@@ -105,16 +127,18 @@ export async function writeLocalFile(id, name, buf) {
 }
 
 function localDriver() {
-  const url = (op, id, name, ttl) => {
-    const exp = Math.floor(Date.now() / 1000) + ttl
-    return `/api/dev-storage/${op}/${id}/${name}?exp=${exp}&sig=${sign(op, id, name, exp)}`
-  }
   return {
     kind: 'local',
     async uploadTargets(id, names) {
-      const files = {}
-      for (const n of names) files[n] = { url: url('upload', id, n, UPLOAD_TTL_S), method: 'PUT', headers: {} }
-      return { files, expiresAt: Date.now() + UPLOAD_TTL_S * 1000 }
+      return uploadTargets(id, names)
+    },
+    write: writeLocalFile,
+    async read(id, name) {
+      try {
+        return await readFile(localFilePath(id, name))
+      } catch {
+        return null
+      }
     },
     async listNames(id) {
       try {
@@ -124,10 +148,7 @@ function localDriver() {
       }
     },
     async downloadUrls(id, names) {
-      const out = {}
-      const have = new Set(await this.listNames(id))
-      for (const n of names) if (have.has(n)) out[n] = url('file', id, n, DOWNLOAD_TTL_S)
-      return out
+      return downloadUrls(this, id, names)
     },
     async removeSession(id) {
       await rm(join(config.localUploadDir, 'sessions', id), { recursive: true, force: true })

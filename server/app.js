@@ -12,7 +12,7 @@ import { getStorage } from './storage.js'
 import { sessionsRouter } from './routes/sessions.js'
 import { downloadRouter } from './routes/download.js'
 import { cronRouter } from './routes/cron.js'
-import { devStorageRouter } from './routes/devStorage.js'
+import { filesRouter } from './routes/files.js'
 import { adminRouter } from './routes/admin.js'
 import { getEffectivePrintSettings } from './settings.js'
 
@@ -90,7 +90,7 @@ export function createApp() {
   api.use(sessionsRouter(kiosk))
   api.use(adminRouter())
   api.use(cronRouter())
-  if (getStorage().kind === 'local') api.use(devStorageRouter())
+  api.use(filesRouter())
 
   api.use((_req, res) => res.status(404).json({ error: 'not_found' }))
   app.use('/api', api)
