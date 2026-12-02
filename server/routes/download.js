@@ -59,8 +59,8 @@ const messagePage = (title, text) =>
   page({ title, body: `<div class="box"><h1>${esc(title)}</h1><p class="hint">${esc(text)}</p></div>` })
 
 function waitingPage(id) {
-  // Cek status tiap 1,5 detik, muat ulang begitu foto siap.
-  const script = `(function(){var n=0;function t(){fetch('/api/sessions/${id}/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.status!=='uploading'){location.reload()}else if(++n<400){setTimeout(t,1500)}}).catch(function(){setTimeout(t,3000)})}setTimeout(t,1500)})()`
+  // Cek status tiap 1,5 detik (5 detik setelah ±5 menit), muat ulang begitu foto siap.
+  const script = `(function(){var n=0;function t(){fetch('/api/sessions/${id}/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.status!=='uploading'){location.reload()}else{setTimeout(t,++n<200?1500:5000)}}).catch(function(){setTimeout(t,3000)})}setTimeout(t,1500)})()`
   return page({
     title: 'Getting ready',
     body: `<div class="box"><div class="spin" aria-hidden="true"></div><h1>Your photos are almost ready…</h1><p class="hint">This page will open automatically. Please keep it open.</p></div>`,

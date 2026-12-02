@@ -48,6 +48,8 @@ export function kioskFetch(path, { method = 'GET', body, token, keepalive = fals
   return fetch(path, {
     method,
     keepalive,
+    // Jaringan putus-sambung bisa membuat request menggantung: batalkan lalu coba ulang.
+    signal: AbortSignal.timeout?.(20_000),
     headers: {
       'X-Device-Token': t,
       ...(body ? { 'Content-Type': 'application/json' } : {}),

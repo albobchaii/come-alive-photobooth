@@ -111,6 +111,8 @@ async function runUpload(e, name) {
         method: target.method,
         headers: { ...target.headers, 'Content-Type': 'image/jpeg' },
         body: e.blobs[name],
+        // Upload menggantung (WiFi putus-sambung) → batalkan lalu coba ulang.
+        signal: AbortSignal.timeout?.(60_000),
       })
       if (res.ok) {
         // File diganti (foto ulang) selama upload → kirim versi terbaru.

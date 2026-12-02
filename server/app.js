@@ -26,11 +26,12 @@ export function createApp() {
   const api = express.Router()
   api.use(express.json({ limit: '32kb' }))
 
-  // Batas umum per IP (melindungi dari tebak-tebak token / spam).
+  // Batas umum per IP (melindungi dari tebak-tebak token / spam). Longgar:
+  // semua HP pengunjung + tablet di WiFi acara keluar lewat IP yang sama.
   api.use(
     rateLimit({
       windowMs: 60_000,
-      limit: 300,
+      limit: 3000,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       message: { error: 'too_many_requests' },
